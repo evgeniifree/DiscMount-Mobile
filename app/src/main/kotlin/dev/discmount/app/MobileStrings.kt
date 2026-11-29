@@ -42,6 +42,8 @@ internal object MobileStrings {
         "mobile_partial" to Pair("Incomplete item remains at %s", "Неполный объект остался по пути %s"),
         "mobile_omitted" to Pair("Additional entries: %d", "Дополнительных записей: %d"),
         "mobile_collision" to Pair("Name conflict", "Конфликт имён"),
+        "mobile_renamed" to Pair("Saved under a new name", "Сохранено под новым именем"),
+        "mobile_renamed_count" to Pair("Saved under new names: %d", "Сохранено под новыми именами: %d"),
         "mobile_unsafe" to Pair("Unsafe disc entry", "Небезопасное имя на диске"),
         "mobile_source_changed" to Pair("The source disc or USB connection changed. Mount the disc again.", "Диск или USB-соединение изменились. Подключите диск заново."),
         "mobile_unsupported" to Pair("Export supports unencrypted data discs.", "Копирование поддерживает незашифрованные диски с данными."),

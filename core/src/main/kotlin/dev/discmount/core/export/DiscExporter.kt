@@ -28,7 +28,7 @@ interface ExportStorage {
 
 data class ExportDocument(val id: String, val name: String)
 enum class ExportVerification { SIZE, SHA256 }
-enum class ExportReason { COLLISION, UNSAFE, SOURCE_CHANGED, UNSUPPORTED, LIMIT, SPACE, SIZE, HASH, READBACK, IO, CANCELLED }
+enum class ExportReason { COLLISION, RENAMED, UNSAFE, SOURCE_CHANGED, UNSUPPORTED, LIMIT, SPACE, SIZE, HASH, READBACK, IO, CANCELLED }
 class ExportException(val reason: ExportReason, val detail: String = "", cause: Throwable? = null) :
     IOException(detail, cause)
 
@@ -54,6 +54,7 @@ data class ExportReport(
     val bytesVerified: Long,
     val issues: List<ExportIssue>,
     val omittedIssues: Int,
+    val renamed: Int = 0,
 )
 
 class ExportPlan internal constructor(
@@ -122,6 +123,7 @@ class DiscExporter(
         var successfulFiles = 0
         var successfulDirectories = 0
         var skipped = 0
+        var renamed = 0
         var errors = 0
         var cancelled = false
         var verified = 0L
@@ -168,31 +170,32 @@ class DiscExporter(
             checkpoint()
             val existing = storage.children(parent)
             val names = existing.mapTo(HashSet()) { nameKey(it.name) }
+            val sourceNames = nodes.mapTo(HashSet()) { nameKey(it.entry.name) }
             val ids = existing.mapTo(HashSet()) { it.id }
             for (node in nodes) {
                 checkpoint()
                 val entry = node.entry
-                val path = relativeParent + entry.name
-                if (!names.add(nameKey(entry.name))) {
-                    issue(ExportIssue(path, ExportReason.COLLISION))
+                val requestedName = reserveName(entry, names, sourceNames)
+                if (requestedName == null) {
+                    issue(ExportIssue(relativeParent + entry.name, ExportReason.COLLISION))
                     skipTree(node)
                     continue
                 }
+                val path = relativeParent + requestedName
                 var createdId: String? = null
-                var actualName = entry.name
+                var actualName = requestedName
                 try {
-                    val id = storage.create(parent, entry.name, entry.isDirectory)
+                    val id = storage.create(parent, requestedName, entry.isDirectory)
                     if (id == parent || id == storage.root || !ids.add(id) || !createdIds.add(id)) {
                         throw ExportException(ExportReason.COLLISION)
                     }
                     createdId = id
                     actualName = storage.displayName(id)
                     names.add(nameKey(actualName))
-                    if (actualName != entry.name) throw ExportException(ExportReason.COLLISION, actualName)
+                    if (actualName != requestedName) throw ExportException(ExportReason.COLLISION, actualName)
                     if (entry.isDirectory) {
                         successfulDirectories++
                         createdId = null
-                        walk(id, "$path/", node.children)
                     } else {
                         confirmSource()
                         progress(path, force = true)
@@ -229,6 +232,11 @@ class DiscExporter(
                         verified += entry.size
                         successfulFiles++
                     }
+                    if (requestedName != entry.name) {
+                        renamed++
+                        issue(ExportIssue(entry.path, ExportReason.RENAMED, path))
+                    }
+                    if (entry.isDirectory) walk(id, "$path/", node.children)
                 } catch (e: Exception) {
                     val partial = createdId?.takeUnless { id ->
                         !entry.isDirectory && runCatching { storage.delete(id) }.getOrDefault(false)
@@ -258,7 +266,7 @@ class DiscExporter(
             errors++
             issue(ExportIssue("/", (e as? ExportException)?.reason ?: ExportReason.IO, e.message.orEmpty()))
         }
-        return ExportReport(verification, successfulFiles, successfulDirectories, skipped, errors, cancelled, verified, issues, omitted)
+        return ExportReport(verification, successfulFiles, successfulDirectories, skipped, errors, cancelled, verified, issues, omitted, renamed)
     }
 
     private fun verifyReadback(
@@ -297,3 +305,17 @@ private fun safeComponent(name: String): Boolean =
 
 private fun nameKey(name: String): String =
     Normalizer.normalize(name, Normalizer.Form.NFC).lowercase(Locale.ROOT)
+
+private fun reserveName(entry: DiscEntry, occupied: MutableSet<String>, sourceNames: Set<String>): String? {
+    if (occupied.add(nameKey(entry.name))) return entry.name
+    val dot = entry.name.lastIndexOf('.')
+    val split = if (!entry.isDirectory && dot in 1 until entry.name.lastIndex) dot else entry.name.length
+    val stem = entry.name.substring(0, split)
+    val extension = entry.name.substring(split)
+    for (number in 1..10_000) {
+        val candidate = "$stem ($number)$extension"
+        val key = nameKey(candidate)
+        if (key !in sourceNames && occupied.add(key)) return candidate
+    }
+    return null
+}

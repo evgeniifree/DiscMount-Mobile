@@ -192,16 +192,30 @@ fun main(args: Array<String>) {
             check(report.issues.singleOrNull()?.partial == if (deleteFails) "stop" else null)
         }
     }
-    tests["destination collision skips without touching the existing tree"] = {
+    tests["fully occupied destination copies files and folders under new names"] = {
         val storage = FakeStorage()
         storage.create("", "фото", true)
         storage.create("/фото", "saved", false)
         storage.create("", "file.bin", false)
+        storage.create("", "file (1).bin", false)
+        storage.create("", "empty", false)
         storage.items.getValue("/file.bin").size = 42
         val report = exporter.copy(exporter.plan(), storage, ExportVerification.SIZE)
-        check(report.skipped == 4 && report.successfulFiles == 1 && report.errors == 0)
+        check(report.skipped == 0 && report.successfulFiles == 3 && report.successfulDirectories == 2 && report.errors == 0)
+        check(report.renamed == 3 && report.issues.all { it.reason == ExportReason.RENAMED })
         check(storage.items.getValue("/file.bin").size == 42L)
-        check(storage.items.keys == setOf("/фото", "/фото/saved", "/file.bin", "/empty"))
+        check(storage.items.getValue("/file (2).bin").size == 10L)
+        check(storage.items.getValue("/Фото (1)/ёж").size == 4L)
+        check("/Фото (1)/空" in storage.items && "/фото/saved" in storage.items && "/empty (1)" in storage.items)
+    }
+    tests["generated names do not take the original names of other selected files"] = {
+        val source = DiscExporter(FakeDisc(file("/file.bin", 1), file("/file (1).bin", 2)))
+        val storage = FakeStorage()
+        storage.create("", "file.bin", false)
+        val result = source.copy(source.plan(), storage, ExportVerification.SIZE)
+        check(result.renamed == 1 && result.successfulFiles == 2 && result.errors == 0)
+        check(storage.items.getValue("/file (1).bin").size == 2L)
+        check(storage.items.getValue("/file (2).bin").size == 1L)
     }
     tests["unsafe names and inconsistent paths are rejected before writing"] = {
         for (name in listOf(".", "..", "evil\\name", "evil/name", "\u0000name", " ")) {

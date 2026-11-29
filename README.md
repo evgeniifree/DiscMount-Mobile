@@ -22,7 +22,7 @@ MLUSB Mounter. Playback is handled by LibVLC.
 6. Keep this app visible until the report appears. You can rotate the screen or tap **Cancel**. Leaving the app or locking the screen cancels the active export. The job cannot resume after the process ends.
 7. Open the chosen destination in Files. The report shows verified items, skipped items, errors and any incomplete files the provider could not remove.
 
-Copying preserves the hierarchy beneath the selection, including empty folders and Unicode names. It skips destination collisions, including whole subtrees when a folder name already exists. Select a new destination to copy those items. If the provider cannot report free space, the app shows this in the progress and report. A provider can still impose its own quota, naming rules or per-file size limit.
+Copying preserves the hierarchy beneath the selection, including empty folders and Unicode names. If a name already exists, the app saves the new file or folder with a numbered suffix and shows its destination path in the report. Existing items are preserved. If the provider cannot report free space, the app shows this in the progress and report. A provider can still impose its own quota, naming rules or per-file size limit.
 
 Mobile export covers unencrypted data discs. Audio CD, DVD-Video, Blu-ray Video and protected layouts are excluded. ISO image creation is outside version 0.1.
 

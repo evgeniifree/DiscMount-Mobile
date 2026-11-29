@@ -134,9 +134,12 @@ internal class MobileExportPanel(
 
     private fun totals(done: ExportTask.State.Finished): String {
         val report = done.report
-        return I18n.t(if (report.cancelled) "mobile_cancelled" else "mobile_finished") + "\n" +
-            I18n.t("mobile_totals", report.successfulFiles, report.successfulDirectories, report.skipped,
-                report.errors, formatDiscBytes(report.bytesVerified))
+        return buildString {
+            appendLine(I18n.t(if (report.cancelled) "mobile_cancelled" else "mobile_finished"))
+            append(I18n.t("mobile_totals", report.successfulFiles, report.successfulDirectories, report.skipped,
+                report.errors, formatDiscBytes(report.bytesVerified)))
+            if (report.renamed > 0) append("\n" + I18n.t("mobile_renamed_count", report.renamed))
+        }
     }
 
     private fun showReport(done: ExportTask.State.Finished) {
