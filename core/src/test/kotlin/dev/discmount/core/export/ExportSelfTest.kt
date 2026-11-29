@@ -12,6 +12,9 @@ import dev.discmount.core.FakeBotDevice
 import dev.discmount.core.FileBlockDevice
 import dev.discmount.core.scsi.BotTransport
 import dev.discmount.core.scsi.ScsiDrive
+import dev.discmount.core.scsi.ScsiException
+import dev.discmount.core.scsi.ScsiSense
+import dev.discmount.core.scsi.UsbProtocolException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -254,6 +257,50 @@ fun main(args: Array<String>) {
             val report = ex.copy(plan, storage, ExportVerification.SIZE)
             check(report.errors == 1 && report.successfulFiles == 0 && storage.items.isEmpty())
             check(report.issues.single().reason == ExportReason.SOURCE_CHANGED)
+        }
+    }
+    tests["a transient USB or spin-up error can recover without dropping the source"] = {
+        var polls = 0
+        var pauses = 0
+        val guard = ExportDriveGuard({}, {
+            when (++polls) {
+                1 -> throw UsbProtocolException("timeout")
+                2 -> ScsiSense(2, 0x04, 1)
+                else -> null
+            }
+        }, { pauses++ })
+        guard.confirmReady()
+        check(polls == 3 && pauses == 2)
+    }
+    tests["USB detach, medium removal and repeated timeouts are distinct"] = {
+        var connected = true
+        var polls = 0
+        val guard = ExportDriveGuard({
+            if (!connected) throw ExportException(ExportReason.USB_DISCONNECTED)
+        }, { polls++; throw UsbProtocolException("timeout") }, {})
+        val timeout = runCatching { guard.confirmReady() }.exceptionOrNull() as ExportException
+        check(timeout.reason == ExportReason.DRIVE_UNRESPONSIVE && polls == 3)
+
+        val unplugged = runCatching {
+            guard.read { connected = false; throw UsbProtocolException("bulk read failed") }
+        }.exceptionOrNull() as ExportException
+        check(unplugged.reason == ExportReason.USB_DISCONNECTED)
+
+        connected = true
+        val removed = runCatching {
+            guard.read { throw ScsiException(ScsiSense(2, 0x3A, 0), "no medium") }
+        }.exceptionOrNull() as ExportException
+        check(removed.reason == ExportReason.SOURCE_CHANGED)
+    }
+    tests["USB interruption stops the export and only removes its incomplete file"] = {
+        for (reason in listOf(ExportReason.USB_DISCONNECTED, ExportReason.DRIVE_UNRESPONSIVE)) {
+            var failed = false
+            val fs = FakeDisc(file("/saved", 0), file("/partial", 70), file("/later", 4))
+            val ex = DiscExporter(fs, checkpoint = { if (failed) throw ExportException(reason) })
+            val storage = FakeStorage().apply { onWrite = { failed = true } }
+            val report = ex.copy(ex.plan(), storage, ExportVerification.SIZE)
+            check(report.errors == 1 && report.successfulFiles == 1 && report.issues.single().reason == reason)
+            check(storage.items.keys == setOf("/saved"))
         }
     }
     tests["SHA-256 rereads target and detects mismatch"] = {

@@ -28,7 +28,10 @@ interface ExportStorage {
 
 data class ExportDocument(val id: String, val name: String)
 enum class ExportVerification { SIZE, SHA256 }
-enum class ExportReason { COLLISION, RENAMED, UNSAFE, SOURCE_CHANGED, UNSUPPORTED, LIMIT, SPACE, SIZE, HASH, READBACK, IO, CANCELLED }
+enum class ExportReason(val stopsExport: Boolean = false) {
+    COLLISION, RENAMED, UNSAFE, SOURCE_CHANGED(true), USB_DISCONNECTED(true), DRIVE_UNRESPONSIVE(true),
+    UNSUPPORTED, LIMIT, SPACE, SIZE, HASH, READBACK, IO, CANCELLED,
+}
 class ExportException(val reason: ExportReason, val detail: String = "", cause: Throwable? = null) :
     IOException(detail, cause)
 
@@ -139,7 +142,7 @@ class DiscExporter(
         var speed = 0.0
 
         fun issue(item: ExportIssue) {
-            if (issues.size < 200 || item.partial != null || item.reason == ExportReason.SOURCE_CHANGED) issues += item
+            if (issues.size < 200 || item.partial != null || item.reason.stopsExport) issues += item
             else omitted++
         }
 
@@ -242,7 +245,7 @@ class DiscExporter(
                         !entry.isDirectory && runCatching { storage.delete(id) }.getOrDefault(false)
                     }?.let { relativeParent + actualName }
                     val problem = e as? ExportException
-                    val stopping = e is CancellationException || problem?.reason == ExportReason.SOURCE_CHANGED
+                    val stopping = e is CancellationException || problem?.reason?.stopsExport == true
                     val reason = problem?.reason ?: if (stopping) ExportReason.CANCELLED else ExportReason.IO
                     if (!stopping || partial != null) issue(ExportIssue(path, reason, e.message.orEmpty(), partial))
                     if (stopping) throw e

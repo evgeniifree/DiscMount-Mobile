@@ -17,6 +17,7 @@ import android.os.SystemClock
 import dev.discmount.core.DiscFile
 import dev.discmount.core.DiscFileSystem
 import dev.discmount.core.export.DiscExporter
+import dev.discmount.core.export.ExportDriveGuard
 import dev.discmount.core.export.ExportException
 import dev.discmount.core.export.ExportIssue
 import dev.discmount.core.export.ExportProgress
@@ -24,7 +25,6 @@ import dev.discmount.core.export.ExportReason
 import dev.discmount.core.export.ExportReport
 import dev.discmount.core.export.ExportVerification
 import dev.discmount.core.scsi.DiscKind
-import dev.discmount.core.scsi.ScsiException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -134,41 +134,41 @@ internal object ExportTask {
             val usb = checkNotNull(context.getSystemService(UsbManager::class.java))
             var nextProbe = 0L
 
-            fun checkpoint(force: Boolean = false) {
+            fun checkSession() {
                 if (drive == null || transport == null || DiscSession.fs !== fs ||
-                    DiscSession.transport !== transport || DiscIo.isDetached(transport)) {
+                    DiscSession.transport !== transport) {
                     throw ExportException(ExportReason.SOURCE_CHANGED)
                 }
+                if (DiscIo.isDetached(transport)) throw ExportException(ExportReason.USB_DISCONNECTED)
                 if (running.cancelled.get()) throw CancellationException()
-                val now = SystemClock.elapsedRealtime()
-                if (force || now >= nextProbe) {
-                    nextProbe = now + 1000
-                    if (!usb.deviceList.containsKey(transport.deviceName)) throw ExportException(ExportReason.SOURCE_CHANGED)
-                    val sense = try {
-                        drive.testUnitReady()
-                    } catch (e: Exception) {
-                        throw ExportException(ExportReason.SOURCE_CHANGED, e.message.orEmpty(), e)
-                    }
-                    if (sense != null) throw ExportException(ExportReason.SOURCE_CHANGED, sense.toString())
-                }
             }
 
-            fun <T> readMedium(action: () -> T): T = try {
-                action()
-            } catch (e: ScsiException) {
-                if (e.sense?.let { it.unitAttention || it.notReady } == true) {
-                    throw ExportException(ExportReason.SOURCE_CHANGED, e.message.orEmpty(), e)
+            val guard = ExportDriveGuard(
+                checkConnection = {
+                    checkSession()
+                    if (!usb.deviceList.containsKey(checkNotNull(transport).deviceName)) {
+                        throw ExportException(ExportReason.USB_DISCONNECTED)
+                    }
+                },
+                testUnitReady = { checkNotNull(drive).testUnitReady() },
+            )
+
+            fun checkpoint(force: Boolean = false) {
+                checkSession()
+                val now = SystemClock.elapsedRealtime()
+                if (force || now >= nextProbe) {
+                    guard.confirmReady()
+                    nextProbe = SystemClock.elapsedRealtime() + 1000
                 }
-                throw e
             }
 
             val source = object : DiscFileSystem by fs {
-                override fun list(path: String) = readMedium { fs.list(path) }
+                override fun list(path: String) = guard.read { fs.list(path) }
                 override fun open(path: String): DiscFile {
-                    val file = readMedium { fs.open(path) }
+                    val file = guard.read { fs.open(path) }
                     return object : DiscFile by file {
                         override fun read(pos: Long, dst: ByteArray, off: Int, len: Int) =
-                            readMedium { file.read(pos, dst, off, len) }
+                            guard.read { file.read(pos, dst, off, len) }
                     }
                 }
             }
@@ -177,7 +177,7 @@ internal object ExportTask {
             val report = try {
                 checkpoint(force = true)
                 // Reject known content-protection layouts without invoking any decryption APIs.
-                val protected = readMedium { fs.list("/").any { it.name.equals("AACS", true) || it.name.equals("BDSVM", true) } }
+                val protected = source.list("/").any { it.name.equals("AACS", true) || it.name.equals("BDSVM", true) }
                 if (protected || !supports(DiscSession.kind)) throw ExportException(ExportReason.UNSUPPORTED)
                 val exporter = DiscExporter(source, { checkpoint() }, { checkpoint(force = true) })
                 val plan = exporter.plan(request.directory, request.paths)
@@ -195,7 +195,8 @@ internal object ExportTask {
                 )
                 ExportReport(request.verification, 0, 0, 0, issues.size, cancelled, 0, issues, 0)
             }
-            if (report.issues.any { it.reason == ExportReason.SOURCE_CHANGED } && DiscSession.transport === transport) {
+            if (report.issues.any { it.reason == ExportReason.SOURCE_CHANGED || it.reason == ExportReason.USB_DISCONNECTED } &&
+                DiscSession.transport === transport) {
                 DiscSession.unmount()
             }
             publish(State.Finished(uri, report, capacityUnavailable))
