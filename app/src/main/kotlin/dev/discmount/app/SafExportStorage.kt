@@ -25,6 +25,12 @@ internal class SafExportStorage(private val resolver: ContentResolver, private v
     private fun document(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
 
     override fun availableBytes(): Long? {
+        val columns = arrayOf(Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS)
+        val writable = resolver.query(document(root), columns, null, null, null)?.use {
+            it.moveToFirst() && it.getString(0) == Document.MIME_TYPE_DIR &&
+                (it.getInt(1) and Document.FLAG_DIR_SUPPORTS_CREATE) != 0
+        }
+        if (writable != true) throw IOException("Cannot create items in the selected folder")
         if (tree.authority != "com.android.externalstorage.documents" || !root.startsWith("primary:")) return null
         return runCatching { StatFs(Environment.getExternalStorageDirectory().path).availableBytes }.getOrNull()
     }

@@ -60,7 +60,7 @@ internal class MobileExportPanel(
     }
     private val hash = CheckBox(activity).apply {
         text = I18n.t("mobile_verify")
-        minHeight = dp(48)
+        minHeight = context.dp(48)
     }
     private val indicator = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
     private val summary = TextView(activity).apply { maxLines = 5; ellipsize = TextUtils.TruncateAt.END }
@@ -105,11 +105,14 @@ internal class MobileExportPanel(
             running != null -> {
                 val progress = running.progress
                 indicator.isIndeterminate = progress == null
-                if (progress != null) {
-                    indicator.progress = if (progress.totalBytes == 0L) {
-                        if (progress.totalFiles == 0) 100 else progress.filesProcessed * 100 / progress.totalFiles
-                    } else (progress.bytesWritten.toDouble() * 100 / progress.totalBytes).roundToInt().coerceIn(0, 100)
+                val percent = progress?.let {
+                    when {
+                        it.totalBytes > 0 -> (it.bytesWritten.toDouble() * 100 / it.totalBytes).roundToInt().coerceIn(0, 100)
+                        it.totalFiles > 0 -> it.filesProcessed * 100 / it.totalFiles
+                        else -> 100
+                    }
                 }
+                if (percent != null) indicator.progress = percent
                 summary.text = buildList {
                     if (running.cancelled.get()) add(I18n.t("mobile_cancelling"))
                     else if (progress == null) add(I18n.t("mobile_scanning"))
@@ -118,7 +121,7 @@ internal class MobileExportPanel(
                         add(I18n.t(key, progress.path))
                         val counters = I18n.t("mobile_progress", progress.filesProcessed, progress.totalFiles,
                             formatDiscBytes(progress.bytesWritten), formatDiscBytes(progress.totalBytes))
-                        add(listOfNotNull(counters,
+                        add(listOfNotNull(counters, percent?.let { "$it%" },
                             progress.bytesPerSecond?.let { I18n.t("mobile_rate", formatDiscBytes(it.toLong())) },
                             progress.secondsLeft?.let { I18n.t("mobile_eta", it) }).joinToString(" · "))
                     }

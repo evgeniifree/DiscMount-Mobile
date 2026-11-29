@@ -14,8 +14,8 @@
 | --- | --- |
 | Исходный `SelfTestKt` на JDK 17 до правок | `TODO OK`, код возврата 0. Сгенерированы четыре образа, прошли проверки ISO/Joliet/UDF, симуляция USB/SCSI и прежние сценарии ядра. |
 | Повторный `SelfTestKt` после изменений | `TODO OK`, код возврата 0. |
-| `ExportSelfTestKt` после изменений | 16 сценариев прошли, включая позицию выше 4 ГиБ с синтетическим потоком, ранний EOF, отказ закрытия, смену диска и расхождение хеша. |
-| Android lint и сборка APK | Результат для итогового коммита, manifest-проверки и артефакт опубликованы в запуске **Build APK**, связанном с PR. |
+| `ExportSelfTestKt` после изменений | 17 сценариев прошли, включая позицию выше 4 ГиБ, ранний EOF, отказ закрытия, смену диска, расхождение хеша и экспорт с четырёх ISO/UDF-образов через симулированный USB. |
+| Android lint и сборка APK | Результаты последней проверки и артефакт указаны в разделе Checks PR. Первый ручной запуск дошёл до компиляции Android и обнаружил ошибки в форматировании строк и вызове преобразования dp. |
 | Android UI, одновременная установка и физическое USB | Требуют целевого устройства. Локально доступны тесты JVM, без Android-эмулятора и USB-привода. |
 
 Команды CI и Android-сборки:
@@ -32,7 +32,7 @@ gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 ```text
 java -cp <classes-and-stdlib> dev.discmount.core.SelfTestKt core/build/test-images
-java -cp <classes-and-stdlib> dev.discmount.core.export.ExportSelfTestKt
+java -cp <classes-and-stdlib> dev.discmount.core.export.ExportSelfTestKt core/build/test-images
 ```
 
 ## Ручная приёмка на Google Pixel 9 Pro

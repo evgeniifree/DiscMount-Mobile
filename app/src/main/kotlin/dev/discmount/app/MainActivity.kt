@@ -177,7 +177,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) mountFirstDrive()
+        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED && DiscSession.drive == null) mountFirstDrive()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -304,16 +304,17 @@ class MainActivity : Activity() {
         val drive = DiscSession.drive ?: return
         DiscIo.mounting = true
         io.execute {
-            try {
+            val message = try {
                 drive.preventRemoval(false)
                 drive.startStop(load = false, eject = true)
-                setStatus(I18n.t("ejected"))
+                I18n.t("ejected")
             } catch (e: Exception) {
-                setStatus(I18n.t("error", e.message.orEmpty()))
+                I18n.t("error", e.message.orEmpty())
             } finally {
                 DiscSession.unmount()
                 runOnUiThread { DiscIo.mounting = false }
             }
+            setStatus(message)
         }
     }
 

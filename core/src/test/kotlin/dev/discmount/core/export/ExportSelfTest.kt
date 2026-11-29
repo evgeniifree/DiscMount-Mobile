@@ -6,11 +6,18 @@ package dev.discmount.core.export
 import dev.discmount.core.DiscEntry
 import dev.discmount.core.DiscFile
 import dev.discmount.core.DiscFileSystem
+import dev.discmount.core.DiscFileSystems
 import dev.discmount.core.Extent
+import dev.discmount.core.FakeBotDevice
+import dev.discmount.core.FileBlockDevice
+import dev.discmount.core.scsi.BotTransport
+import dev.discmount.core.scsi.ScsiDrive
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 
 private class FakeDisc(vararg val entries: DiscEntry) : DiscFileSystem {
@@ -99,7 +106,7 @@ private class FakeStorage : ExportStorage {
 private fun file(path: String, size: Long) = DiscEntry(path.substringAfterLast('/'), path, false, size)
 private fun folder(path: String) = DiscEntry(path.substringAfterLast('/'), path, true, 0)
 
-fun main() {
+fun main(args: Array<String>) {
     val tests = linkedMapOf<String, () -> Unit>()
     val small = FakeDisc(file("/file.bin", 10), folder("/Фото"), folder("/Фото/空"), file("/Фото/ёж", 4), file("/empty", 0))
     val exporter = DiscExporter(small)
@@ -254,6 +261,29 @@ fun main() {
         val storage = FakeStorage().apply { reportSize = false }
         val report = exporter.copy(exporter.plan("/", setOf("/file.bin")), storage, ExportVerification.SIZE)
         check(report.successfulFiles == 1 && storage.readCount == 1)
+    }
+    tests["export from ISO and UDF through simulated USB"] = {
+        val images = File(args.single())
+        for (name in listOf("iso_joliet.iso", "iso_plain.iso", "udf250_metadata.img", "udf_bridge.iso")) {
+            val image = File(images, name)
+            FileBlockDevice(image.path).use { blocks ->
+                ScsiDrive(BotTransport(FakeBotDevice(blocks))).use { drive ->
+                    check(drive.waitUntilReady(10_000) == null)
+                    drive.readCapacity()
+                    val realExporter = DiscExporter(DiscFileSystems.open(drive))
+                    val storage = FakeStorage()
+                    val report = realExporter.copy(realExporter.plan(), storage, ExportVerification.SHA256)
+                    val files = File(images, "$name.manifest").readLines().filter { it.isNotBlank() }
+                    check(report.errors == 0 && report.successfulFiles == files.size)
+                    for ((path, size, expected) in files.map { it.split('\t') }) {
+                        val saved = storage.items.getValue(path)
+                        val hash = MessageDigest.getInstance("SHA-256").digest(saved.bytes.toByteArray())
+                            .joinToString("") { "%02x".format(it) }
+                        check(saved.size == size.toLong() && hash == expected) { "$name $path" }
+                    }
+                }
+            }
+        }
     }
 
     tests.forEach { (name, test) ->
