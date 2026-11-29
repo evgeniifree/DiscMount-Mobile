@@ -20,7 +20,8 @@ object I18n {
 
     /** Carga el idioma guardado (inglés si no hay ninguno). */
     fun load(ctx: Context) {
-        val c = try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", "en") } catch (e: Exception) { "en" }
+        val default = if (ctx.resources.configuration.locales[0].language == "ru") "ru" else "en"
+        val c = try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", default) } catch (e: Exception) { default }
         lang = Lang.entries.firstOrNull { it.code == c } ?: Lang.EN
     }
 
@@ -30,8 +31,9 @@ object I18n {
     }
 
     fun t(key: String, vararg args: Any?): String {
-        val row = T[key] ?: return key
-        val s = row.getOrNull(lang.ordinal)?.takeIf { it.isNotEmpty() } ?: row[0]
+        val s = MobileStrings.get(key, lang) ?: T[key]?.let { row ->
+            row.getOrNull(lang.ordinal)?.takeIf { it.isNotEmpty() } ?: row[0]
+        } ?: return key
         return if (args.isEmpty()) s else try { String.format(s, *args) } catch (e: Exception) { s }
     }
 

@@ -1,31 +1,43 @@
-# DiscMount
+# DiscMount Mobile
 
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Android%20TV%20%2F%20Google%20TV-green)
+![Platform](https://img.shields.io/badge/platform-Android-green)
 ![minSdk](https://img.shields.io/badge/minSdk-26-informational)
 
-<p align="center"><img src="docs/xSLGZXQ.jpeg" alt="DiscMount" width="100%"></p>
-
-**Play and browse CDs, DVDs and Blu-ray discs from a USB optical drive on Android TV / Google TV — no kernel drivers, no root.**
+Copy files and folders from your unencrypted CD, DVD or Blu-ray data discs to Android shared storage. DiscMount Mobile is based on [DiscMount for Android TV](https://github.com/everywherei/Android-TV-BLURAY-DVD-CD-PLAYER) and keeps its playback engine and mounted-disc provider.
 
 DiscMount talks SCSI/MMC directly to the drive over USB (Bulk-Only Transport) and reads UDF / ISO 9660 in user space, in the spirit of
-MLUSB Mounter. Playback is handled by LibVLC. The whole interface is remote-control (D-pad) friendly.
+MLUSB Mounter. Playback is handled by LibVLC.
 
 > **Legal notice:** DiscMount is meant for discs **you own**. Handling copy-protected discs (CSS / AACS) may be restricted by law where you live.
 > No keys are included or downloaded. Please read [`DISCLAIMER.md`](DISCLAIMER.md) before using or building it.
+
+## Install and copy
+
+1. Open the successful **Build APK** run for the branch or pull request in GitHub Actions. Download and extract **DiscMount-Mobile-debug-apk**. On a computer with `sha256sum`, run `sha256sum -c DiscMount-Mobile-debug.apk.sha256` in the extracted folder.
+2. Install **DiscMount-Mobile-debug.apk** from Android Files or run `adb install DiscMount-Mobile-debug.apk`. Android identifies the mobile package as `dev.discmount.mobile`, which can be installed alongside the original `dev.discmount`.
+3. Connect the USB drive, insert your data disc and allow USB access. **Mount** reconnects the drive. Tap a folder name to open it, use **Up** or Back to go up, and use the checkboxes to select items.
+4. Tap **Copy selected** or **Copy whole disc**. **Select all** selects every item in the current folder. To reread each saved file and compare its SHA-256, enable **Verify SHA-256** before copying. The default checks the saved size.
+5. In Android's folder picker, select or create a folder such as **Documents/DiscMount**. Android may disable the storage or Downloads root. Copying uses the picker grant and requires neither root nor the All Files Access permission.
+6. Keep this app visible until the report appears. You can rotate the screen or tap **Cancel**. Leaving the app or locking the screen cancels the active export. The job cannot resume after the process ends.
+7. Open the chosen destination in Files. The report shows verified items, skipped items, errors and any incomplete files the provider could not remove.
+
+Copying preserves the hierarchy beneath the selection, including empty folders and Unicode names. If a name already exists, the app saves the new file or folder with a numbered suffix and shows its destination path in the report. Existing items are preserved. If the provider cannot report free space, the app shows this in the progress and report. A provider can still impose its own quota, naming rules or per-file size limit.
+
+Mobile export covers unencrypted data discs. Audio CD, DVD-Video, Blu-ray Video and protected layouts are excluded. ISO image creation is outside version 0.1.
 
 ## Features
 
 - **Drive support:** detects USB optical drives (Mass Storage, SCSI transparent command set, Bulk-Only), asks for USB permission, waits for the disc and identifies its type (CD / DVD / BD).
 - **File systems:** ISO 9660 (+ Joliet) and UDF 1.02–2.60, including the Blu-ray **metadata partition**.
-- **Disc detection:** shows whether the disc is an audio CD, data CD, DVD-Video, data DVD, Blu-ray video or data Blu-ray, with original disc artwork (not the official logos).
+- **Disc detection:** shows whether the disc is an audio CD, data CD, DVD-Video, data DVD, Blu-ray video or data Blu-ray.
 - **Audio CDs:** TOC and CD-TEXT, tracks read with `READ CD` and streamed as WAV on the fly, with playlist, next/previous.
 - **Audio files:** mp3, flac, wav, ogg, m4a, aac, opus, ape, wv, dsf/dff and more, with a folder playlist.
-- **Video and images:** built-in LibVLC player and image viewer; file browser with copy-to-storage (long press).
+- **Video and images:** built-in LibVLC player and image viewer.
 - **DVD-Video (CSS):** *Play DVD movie* picks the longest title set in `VIDEO_TS` and plays it through [libdvdcss](https://www.videolan.org/developers/libdvdcss.html).
 - **Blu-ray (AACS):** *Play Blu-ray movie* picks the main playlist and decrypts `.m2ts` streams on the fly using **your own `KEYDB.cfg`** (see below).
 - **Files app integration:** a `DocumentsProvider` exposes the mounted disc to Android's file picker, so VLC and other apps can open files on it.
-- **11 interface languages:** English (default), Français, Deutsch, 日本語, Español, Italiano, Nederlands, Português, 한국어, Русский, Català. Tap the flag at the top right to switch.
+- **11 interface languages:** English, Français, Deutsch, 日本語, Español, Italiano, Nederlands, Português, 한국어, Русский, Català. Open the top-right menu to switch. The new copy controls and report support Russian and English, with English as fallback.
 - **Built-in file browser:** *Browse files* opens video, audio and image files from internal storage or a USB drive; the KEYDB.cfg import also uses it.
 
 <img src="https://i.imgur.com/BiwxWyN.jpeg" alt="DiscMount screenshot" width="100%">
@@ -34,7 +46,7 @@ Video demo: https://youtu.be/kLmdMa___uI?si=bYNfJQtAp-3qLaYO
 
 ## Blu-ray and `KEYDB.cfg`
 
-1. Tap **Import KEYDB.cfg** and pick your key file, or copy it to `/sdcard/Android/data/dev.discmount/files/KEYDB.cfg` (for example with `adb push`).
+1. Open the top-right menu, tap **Import KEYDB.cfg** and pick your key file, or use `/sdcard/Android/data/dev.discmount.mobile/files/KEYDB.cfg` where Android permits access.
 2. Insert the disc and mount the drive. DiscMount computes the disc hash (SHA-1 of `AACS/Unit_Key_RO.inf`) and looks it up in your file.
 3. If the entry contains a **VUK** (`V`) or **unit keys** (`U`), the streams are decrypted on the fly and the disc plays.
 
@@ -71,7 +83,7 @@ The control bar has a timeline, previous/next, ±10 s, play/pause and the menus 
 
 ## Requirements
 
-- An Android TV / Google TV device (Android 8.0+, `minSdk` 26) with USB host support.
+- An ARM Android device (Android 8.0+, `minSdk` 26) with USB host support.
 - A USB DVD/Blu-ray drive that works as a standard Mass Storage (Bulk-Only) device. Drives that need extra power may require a powered USB hub or a drive with its own supply.
 - To build: JDK 17, Android SDK (compileSdk 35) and NDK/CMake (for the CSS bridge), or just a GitHub account and Actions.
 
@@ -79,8 +91,7 @@ The control bar has a timeline, previous/next, ±10 s, play/pause and the menus 
 
 ### GitHub Actions (no local setup)
 
-Fork or push this repository to GitHub. The workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs the core tests, downloads libdvdcss
-and builds `app-debug.apk` (*Actions → latest run → Artifacts → `DiscMount-debug-apk`*).
+The workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs for pull requests, main pushes and manual dispatch. It runs the core and exporter tests, Android lint and the debug build, then uploads **DiscMount-Mobile-debug-apk** with the APK and its SHA-256.
 
 ### Android Studio / Gradle
 
@@ -95,12 +106,14 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 ### Core tests (no Android needed)
 
 ```sh
-pip install pycdlib
-tools/run_core_tests.sh
+python3 -m pip install pycdlib==1.14.0
+python3 tools/gen_test_images.py core/build/test-images
+gradle :core:selfTest :core:exportSelfTest -PimagesDir=core/build/test-images
 ```
 
 This builds the pure-Kotlin core, generates ISO / Joliet / UDF test images, reads them through a fake USB device and checks the SHA-256 of every file.
 The AACS, `KEYDB.cfg` and Blu-ray playlist parsers are covered by synthetic tests in `core/src/test/kotlin/dev/discmount/core/AacsTest.kt`.
+The export tests use a fake disc and storage provider. For hardware acceptance and the upstream source reference, see [the acceptance report](docs/MOBILE_ACCEPTANCE.md).
 
 ## Project layout
 

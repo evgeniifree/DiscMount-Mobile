@@ -53,7 +53,7 @@
         <!-- Expone el disco montado a otras apps (VLC, Solid Explorer, ...) a través del selector de archivos de Android. -->
         <provider
             android:name=".DiscDocumentsProvider"
-            android:authorities="dev.discmount.documents"
+            android:authorities="${applicationId}.documents"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">

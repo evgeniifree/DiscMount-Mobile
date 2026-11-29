@@ -20,6 +20,7 @@ class AndroidUsbTransport(
     private val intf: UsbInterface,
     private val inEp: UsbEndpoint,
     private val outEp: UsbEndpoint,
+    val deviceName: String,
 ) : UsbTransport {
 
     override fun bulkOut(src: ByteArray, off: Int, len: Int, timeoutMs: Int): Int {
@@ -103,7 +104,7 @@ object UsbDrives {
             throw IOException("No se pudo reclamar la interfaz USB (la usa otro controlador)")
         }
         if (c.intf.alternateSetting != 0) conn.setInterface(c.intf)
-        val t = AndroidUsbTransport(conn, c.intf, inEp, outEp)
+        val t = AndroidUsbTransport(conn, c.intf, inEp, outEp, c.device.deviceName)
         return ScsiDrive(BotTransport(t)) to t
     }
 }

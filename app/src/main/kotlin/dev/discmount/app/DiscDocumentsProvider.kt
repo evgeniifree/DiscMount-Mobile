@@ -137,7 +137,7 @@ class DiscDocumentsProvider : DocumentsProvider() {
     }
 
     companion object {
-        const val AUTHORITY = "dev.discmount.documents"
+        const val AUTHORITY = BuildConfig.APPLICATION_ID + ".documents"
         const val ROOT_ID = "disc"
         val R_ICON = R.drawable.ic_disc
     }

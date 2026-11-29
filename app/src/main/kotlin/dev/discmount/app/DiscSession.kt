@@ -24,6 +24,7 @@ object DiscSession {
     @Volatile var kind: DiscKind = DiscKind.UNKNOWN; private set
     @Volatile var toc: CdToc? = null; private set
     @Volatile var cdText: CdText = CdText.EMPTY; private set
+    @Volatile var generation = 0L; private set
 
     @Volatile private var cssDisc: CssDisc? = null
     @Volatile private var cssTried = false
@@ -74,7 +75,8 @@ object DiscSession {
         cssDisc = null; cssTried = false; aacsResult = null
         runCatching { drive?.close() }
         runCatching { transport?.close() }
-        fs = null; drive = null; transport = null; profile = DiscProfile.NONE
+        generation++
+        fs = null; drive = null; transport = null; profile = DiscProfile.NONE; driveName = ""
         kind = DiscKind.UNKNOWN; toc = null; cdText = CdText.EMPTY
     }
 }
