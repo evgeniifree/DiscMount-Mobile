@@ -17,3 +17,9 @@ tasks.register<JavaExec>("selfTest") {
     workingDir = projectDir
     args(rootProject.file(providers.gradleProperty("imagesDir").orElse("core/build/test-images").get()).path)
 }
+
+tasks.register<JavaExec>("exportSelfTest") {
+    group = "verification"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.discmount.core.export.ExportSelfTestKt")
+}

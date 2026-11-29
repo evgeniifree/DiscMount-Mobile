@@ -5,7 +5,12 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -20,19 +25,33 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Tests del núcleo (UDF/ISO/SCSI)
+      - name: Run optical core and export self-tests
         run: |
-          pip install pycdlib
+          python3 -m pip install pycdlib==1.14.0
           python3 tools/gen_test_images.py core/build/test-images
-          gradle :core:selfTest -PimagesDir=core/build/test-images
+          gradle :core:selfTest :core:exportSelfTest -PimagesDir=core/build/test-images
 
-      - name: Descargar libdvdcss (descifrado CSS)
+      - name: Prepare the upstream native playback dependency
         run: sh tools/fetch_libdvdcss.sh
 
-      - name: Compilar APK
-        run: gradle :app:assembleDebug
+      - name: Android lint and debug build
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Check mobile identity and checksum the APK
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test "$(apkanalyzer manifest application-id "$APK")" = dev.discmount.mobile
+          apkanalyzer manifest print "$APK" > apk-manifest.xml
+          grep -F 'android:authorities="dev.discmount.mobile.documents"' apk-manifest.xml
+          if grep -F 'android:authorities="dev.discmount.documents"' apk-manifest.xml; then exit 1; fi
+          mkdir -p dist
+          cp "$APK" dist/DiscMount-Mobile-debug.apk
+          cd dist
+          sha256sum DiscMount-Mobile-debug.apk > DiscMount-Mobile-debug.apk.sha256
+          sha256sum --check DiscMount-Mobile-debug.apk.sha256
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DiscMount-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: DiscMount-Mobile-debug-apk
+          path: dist/
+          if-no-files-found: error
